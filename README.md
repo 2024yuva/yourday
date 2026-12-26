@@ -88,8 +88,6 @@ At a high level, the Android app sends a user's request to the FastAPI backend. 
 <img width="294" height="606" alt="image" src="https://github.com/user-attachments/assets/3bfeb38d-8dc6-4246-991c-b7204f4c700e" />
 <img width="295" height="606" alt="image" src="https://github.com/user-attachments/assets/61d97019-878a-486e-8943-2c56017fe830" />
 <img width="294" height="611" alt="image" src="https://github.com/user-attachments/assets/8250b84b-ddb6-4efd-8ba6-797c9d0f9078" />
-[approval pending]<img width="291" height="607" alt="image" src="https://github.com/user-attachments/assets/1bb78d72-6a67-4d9c-b184-c8ebe16426bd" />
-
 
 # Task section
 <img width="295" height="599" alt="image" src="https://github.com/user-attachments/assets/997830b8-b62c-4669-9b07-ffa5c3c1111f" />
