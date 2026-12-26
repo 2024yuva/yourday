@@ -723,6 +723,48 @@ fun SettingsScreen(chatViewModel: ChatViewModel) {
         }
 
         item {
+            Text(
+                text = "Sarvam Voice Speaker",
+                style = MaterialTheme.typography.titleMedium,
+                fontFamily = SeasonMixFont,
+                color = SarvamColors.SarvamInk
+            )
+        }
+
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(com.example.yourday.data.SARVAM_SPEAKERS) { speaker ->
+                    SarvamOutlinePillButton(
+                        onClick = {
+                            chatViewModel.updateSpeaker(speaker.id)
+                            chatViewModel.speakText(
+                                text = currentLang.sampleVoiceGreeting,
+                                languageCode = currentLang.code,
+                                speakingId = "speaker_${speaker.id}"
+                            )
+                        },
+                        selected = uiState.speakerId == speaker.id
+                    ) {
+                        Text("${speaker.displayName} · ${speaker.style}", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+
+        item {
+            SarvamOutlinePillButton(
+                onClick = { chatViewModel.toggleVoiceMute() },
+                selected = uiState.isVoiceMuted,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (uiState.isVoiceMuted) "Guiding Voice: Muted (Tap to Unmute)" else "Guiding Voice: Active (Tap to Mute)",
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
+
+        item {
             SarvamOutlinePillButton(
                 onClick = { chatViewModel.reopenOnboarding() },
                 modifier = Modifier.fillMaxWidth()

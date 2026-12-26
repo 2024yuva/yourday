@@ -5,9 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -27,6 +29,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.yourday.data.SARVAM_SPEAKERS
 import com.example.yourday.data.SUPPORTED_LANGUAGES
 import com.example.yourday.data.stringsForLanguage
 import com.example.yourday.ui.chat.ChatViewModel
@@ -280,6 +283,23 @@ fun OnboardingScreen(chatViewModel: ChatViewModel) {
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Voice Speaker",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = SarvamColors.SarvamInk
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(SARVAM_SPEAKERS) { speaker ->
+                            SarvamOutlinePillButton(
+                                onClick = { chatViewModel.updateSpeaker(speaker.id) },
+                                selected = uiState.speakerId == speaker.id,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(speaker.displayName, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+
                     val chosen = SUPPORTED_LANGUAGES.firstOrNull { it.code == selectedLang }
                         ?: SUPPORTED_LANGUAGES.first()
                     SarvamOutlinePillButton(

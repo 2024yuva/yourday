@@ -1,3 +1,4 @@
+import base64
 import json
 import re
 from typing import Any, Dict, List, Optional
@@ -14,13 +15,55 @@ LANGUAGE_NAMES = {
     "ml-IN": "Malayalam (മലയാളം)",
 }
 
-DEFAULT_SPEAKER_BY_LANG = {
-    "en-IN": "priya",
-    "hi-IN": "priya",
-    "ta-IN": "priya",
-    "te-IN": "priya",
-    "kn-IN": "priya",
-    "ml-IN": "priya",
+V4_INDIAN_SPEAKERS = {
+    "en-IN": {
+        "priya": "sanchita_en_companion",
+        "shubh": "shubh_en_narration",
+        "kavya": "aparna_en_companion",
+        "aditya": "dev_en_conversational",
+        "ishita": "ishita_en_stories",
+        "rohan": "rohan_en_recovery",
+    },
+    "hi-IN": {
+        "priya": "shalini_hi_companion",
+        "shubh": "shubh_hi_customer",
+        "kavya": "kavya_hi_conversational",
+        "aditya": "aditya_hi_conversational",
+        "ishita": "ishita_hi_social",
+        "rohan": "rahul_hi_conversational",
+    },
+    "ta-IN": {
+        "priya": "nila_ta_customer",
+        "shubh": "gokul_ta_narration",
+        "kavya": "meenakshi_ta_narration",
+        "aditya": "aravind_ta_ads",
+        "ishita": "thenmozhi_ta_customer",
+        "rohan": "vijay_ta_narration",
+    },
+    "te-IN": {
+        "priya": "sravani_te_companion",
+        "shubh": "charan_te_companion",
+        "kavya": "kavitha_te_conversation",
+        "aditya": "tarun_te_narration",
+        "ishita": "pooja_te_conversation",
+        "rohan": "venkat_te_narration",
+    },
+    "kn-IN": {
+        "priya": "chaitra_kn_conversation",
+        "shubh": "chetan_kn_conversation",
+        "kavya": "sahana_kn_customer",
+        "aditya": "darshan_kn_customer",
+        "ishita": "spoorthi_kn_customer",
+        "rohan": "prajwal_kn_narration",
+    },
+    "ml-IN": {
+        "priya": "anagha_ml_companion",
+        "shubh": "midhun_ml_companion",
+        "kavya": "nimisha_ml_companion",
+        "aditya": "sreejith_ml_customer",
+        "ishita": "anagha_ml_companion",
+        "rohan": "midhun_ml_companion",
+    },
 }
 
 STRUCTURED_SYSTEM_PROMPT = (
@@ -164,19 +207,42 @@ class SarvamClient:
         language_code: str = "en-IN",
         speaker: Optional[str] = None,
     ) -> str:
-        """Convert text to base64 MP3 using Sarvam AI Bulbul v3."""
+        """Convert text to base64 MP3 using Sarvam AI Indian companion voices."""
         client = SarvamAI(api_subscription_key=self.api_key)
-        chosen_speaker = speaker or DEFAULT_SPEAKER_BY_LANG.get(language_code, "priya")
+        lang_map = V4_INDIAN_SPEAKERS.get(language_code, V4_INDIAN_SPEAKERS["en-IN"])
+        speaker_key = (speaker or "priya").lower()
+        v4_speaker = lang_map.get(speaker_key, next(iter(lang_map.values())))
         res = client.text_to_speech.convert(
             text=text[:2500],
             language_code=language_code,
-            speaker=chosen_speaker,
-            model="bulbul:v3",
+            speaker=v4_speaker,
+            model="bulbul:v4-flash",
+            loudness=2.5,
             output_audio_codec="mp3",
         )
         if not res.audios:
             raise RuntimeError("Sarvam TTS returned empty audio")
         return res.audios[0]
+
+    def transcribe_audio(
+        self,
+        audio_base64: str,
+        language_code: str = "en-IN",
+        audio_format: str = "wav",
+    ) -> str:
+        """Transcribe base64 audio using Sarvam AI Saaras v3."""
+        client = SarvamAI(api_subscription_key=self.api_key)
+        raw_bytes = base64.b64decode(audio_base64)
+        ext = audio_format.lower().lstrip(".") or "wav"
+        mime = "audio/wav" if ext == "wav" else ("audio/mp4" if ext in ("m4a", "mp4") else f"audio/{ext}")
+        res = client.speech_to_text.transcribe(
+            file=(f"recording.{ext}", raw_bytes, mime),
+            model="saaras:v3",
+            mode="transcribe",
+            language_code=language_code,
+            input_audio_codec=ext,
+        )
+        return (getattr(res, "transcript", "") or "").strip()
 
 
 sarvam_client = SarvamClient()

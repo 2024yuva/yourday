@@ -1,6 +1,7 @@
 package com.example.yourday.data
 
 import android.content.Context
+import java.util.Calendar
 
 data class AppLanguage(
     val code: String,
@@ -262,6 +263,59 @@ fun stringsForLanguage(code: String): LocalizedStrings = when (code) {
     )
 }
 
+data class SarvamSpeaker(
+    val id: String,
+    val displayName: String,
+    val style: String
+)
+
+val SARVAM_SPEAKERS = listOf(
+    SarvamSpeaker("priya", "Priya", "Warm & Natural"),
+    SarvamSpeaker("shubh", "Shubh", "Calm & Clear"),
+    SarvamSpeaker("kavya", "Kavya", "Friendly"),
+    SarvamSpeaker("aditya", "Aditya", "Crisp"),
+    SarvamSpeaker("ishita", "Ishita", "Expressive"),
+    SarvamSpeaker("rohan", "Rohan", "Steady")
+)
+
+fun timeOfDayGreeting(
+    languageCode: String,
+    hourOfDay: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+): String {
+    val slot = when (hourOfDay) {
+        in 5..11 -> 0 // Morning
+        in 12..16 -> 1 // Afternoon
+        in 17..20 -> 2 // Evening
+        else -> 3 // Night
+    }
+    return when (languageCode) {
+        "hi-IN" -> listOf("सुप्रभात", "शुभ दोपहर", "शुभ संध्या", "शुभ रात्रि")[slot]
+        "ta-IN" -> listOf("காலை வணக்கம்", "மதிய வணக்கம்", "மாலை வணக்கம்", "இனிய இரவு")[slot]
+        "te-IN" -> listOf("శుభోదయం", "శుభ మధ్యాహ్నం", "శుభ సాయంత్రం", "శుభ రాత్రి")[slot]
+        "kn-IN" -> listOf("ಶುಭೋದಯ", "ಶುಭ ಮಧ್ಯಾಹ್ನ", "ಶುಭ ಸಂಜೆ", "ಶುಭ ರಾತ್ರಿ")[slot]
+        "ml-IN" -> listOf("സുപ്രഭാതം", "ശുഭ ഉച്ചയ്ക്ക്", "ശുഭ സന്ധ്യ", "ശുഭ രാത്രി")[slot]
+        else -> listOf("Good Morning", "Good Afternoon", "Good Evening", "Good Night")[slot]
+    }
+}
+
+fun conciseVoiceGreeting(
+    languageCode: String,
+    userName: String,
+    pendingCount: Int,
+    hourOfDay: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+): String {
+    val name = userName.ifBlank { "Friend" }
+    val greet = timeOfDayGreeting(languageCode, hourOfDay)
+    return when (languageCode) {
+        "hi-IN" -> "$greet, $name! आज आपके पास $pendingCount काम हैं। चलिए 5 मिनट में शुरुआत करते हैं।"
+        "ta-IN" -> "$greet, $name! இன்று உங்களுக்கு $pendingCount பணிகள் உள்ளன. 5 நிமிடத்தில் தொடங்கலாமா?"
+        "te-IN" -> "$greet, $name! ఈరోజు మీకు $pendingCount పనులు ఉన్నాయి. 5 నిమిషాలతో ప్రారంభిద్దామా?"
+        "kn-IN" -> "$greet, $name! ಇಂದು ನಿಮಗೆ $pendingCount ಕೆಲಸಗಳಿವೆ. 5 ನಿಮಿಷದೊಂದಿಗೆ ಪ್ರಾರಂಭಿಸೋಣವೇ?"
+        "ml-IN" -> "$greet, $name! ഇന്ന് നിങ്ങൾക്ക് $pendingCount ടാസ്ക്കുകൾ ഉണ്ട്. 5 മിനിറ്റ് കൊണ്ട് തുടങ്ങാമോ?"
+        else -> "$greet, $name! You have $pendingCount tasks lined up. Ready for a quick 5-minute start?"
+    }
+}
+
 class AppPreferences(context: Context) {
     private val prefs = context.getSharedPreferences("yourday_prefs", Context.MODE_PRIVATE)
 
@@ -272,6 +326,14 @@ class AppPreferences(context: Context) {
     var languageCode: String
         get() = prefs.getString("language_code", "en-IN") ?: "en-IN"
         set(value) = prefs.edit().putString("language_code", value).apply()
+
+    var speakerId: String
+        get() = prefs.getString("speaker_id", "priya") ?: "priya"
+        set(value) = prefs.edit().putString("speaker_id", value).apply()
+
+    var isVoiceMuted: Boolean
+        get() = prefs.getBoolean("voice_muted", false)
+        set(value) = prefs.edit().putBoolean("voice_muted", value).apply()
 
     var onboardingCompleted: Boolean
         get() = prefs.getBoolean("onboarding_completed", false)

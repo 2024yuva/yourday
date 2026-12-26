@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.yourday.data.stringsForLanguage
+import com.example.yourday.data.timeOfDayGreeting
 import com.example.yourday.ui.chat.ChatViewModel
 import com.example.yourday.ui.theme.MatterMonoFont
 import com.example.yourday.ui.theme.SarvamCard
@@ -52,6 +53,7 @@ fun HomeDashboardScreen(
 ) {
     val uiState by chatViewModel.uiState.collectAsState()
     val strings = stringsForLanguage(uiState.languageCode)
+    val greetingTitle = timeOfDayGreeting(uiState.languageCode)
     val displayName = uiState.userName.ifBlank { "Friend" }
     val pendingTasks = uiState.savedTasks.filterNot { it.completed }
     val totalTasks = uiState.savedTasks.size.coerceAtLeast(1)
@@ -87,7 +89,7 @@ fun HomeDashboardScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "${strings.goodMorningPrefix}, $displayName!",
+                        text = "$greetingTitle, $displayName!",
                         style = MaterialTheme.typography.titleMedium,
                         color = SarvamColors.MutedText
                     )
@@ -169,7 +171,7 @@ fun HomeDashboardScreen(
                         SarvamOutlinePillButton(
                             onClick = {
                                 chatViewModel.speakText(
-                                    text = "${strings.goodMorningPrefix} $displayName! $briefingText",
+                                    text = "$greetingTitle, $displayName! $briefingText",
                                     languageCode = uiState.languageCode,
                                     speakingId = "home_briefing"
                                 )

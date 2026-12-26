@@ -46,6 +46,17 @@ data class TtsResponse(
     val language_code: String
 )
 
+data class SttRequest(
+    val audio_base64: String,
+    val language_code: String = "en-IN",
+    val audio_format: String = "m4a"
+)
+
+data class SttResponse(
+    val transcript: String,
+    val language_code: String
+)
+
 data class AgentMessageResponse(
     val reply: String,
     val intent: String,
@@ -83,6 +94,9 @@ interface ApiService {
 
     @POST("/api/voice/tts")
     suspend fun synthesizeSpeech(@Body request: TtsRequest): TtsResponse
+
+    @POST("/api/voice/stt")
+    suspend fun transcribeAudio(@Body request: SttRequest): SttResponse
 
     @GET("/api/health")
     suspend fun healthCheck(): Map<String, Any>

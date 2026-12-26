@@ -1,6 +1,11 @@
 package com.example.yourday.ui.chat
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,12 +36,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.example.yourday.data.CalendarProposalItem
 import com.example.yourday.data.TaskItem
 import com.example.yourday.ui.theme.MatterMonoFont
@@ -51,6 +63,31 @@ import com.example.yourday.ui.theme.sarvamPressScale
 fun ChatScreen(viewModel: ChatViewModel) {
     val uiState by viewModel.uiState.collectAsState()
     val listState = rememberLazyListState()
+    val context = LocalContext.current
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.startVoiceInput()
+        }
+    }
+
+    val onMicClick: () -> Unit = {
+        if (uiState.isRecording) {
+            viewModel.stopVoiceInputAndTranscribe(autoSend = true)
+        } else {
+            val hasPerm = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (hasPerm) {
+                viewModel.startVoiceInput()
+            } else {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
 
     val itemCount = uiState.messages.size + if (uiState.isLoading) 1 else 0
     LaunchedEffect(itemCount) {
@@ -118,6 +155,38 @@ fun ChatScreen(viewModel: ChatViewModel) {
                 )
             }
 
+            if (uiState.isRecording || uiState.isTranscribing) {
+                Surface(
+                    color = SarvamColors.SaffronSoft,
+                    border = BorderStroke(1.dp, SarvamColors.WarmSand),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = SarvamColors.Saffron
+                        )
+                        Text(
+                            text = if (uiState.isRecording) {
+                                "Listening (${uiState.languageCode})… Tap mic to send"
+                            } else {
+                                "Transcribing with Sarvam Saaras…"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SarvamColors.SarvamInk
+                        )
+                    }
+                }
+            }
+
             SuggestedPromptsBar(
                 prompts = uiState.suggestedPrompts,
                 enabled = !uiState.isLoading,
@@ -127,7 +196,10 @@ fun ChatScreen(viewModel: ChatViewModel) {
             MessageComposer(
                 value = uiState.draftInput,
                 isLoading = uiState.isLoading,
+                isRecording = uiState.isRecording,
+                isTranscribing = uiState.isTranscribing,
                 onValueChange = viewModel::onDraftChange,
+                onMicClick = onMicClick,
                 onSend = { viewModel.sendMessage() }
             )
         }
@@ -606,7 +678,10 @@ private fun SuggestedPromptsBar(
 private fun MessageComposer(
     value: String,
     isLoading: Boolean,
+    isRecording: Boolean,
+    isTranscribing: Boolean,
     onValueChange: (String) -> Unit,
+    onMicClick: () -> Unit,
     onSend: () -> Unit
 ) {
     Surface(
@@ -619,14 +694,14 @@ private fun MessageComposer(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OutlinedTextField(
                 value = value,
                 onValueChange = onValueChange,
                 placeholder = {
                     Text(
-                        "What are you putting off today?",
+                        "Type or tap mic to speak…",
                         color = SarvamColors.SubtleText
                     )
                 },
@@ -647,7 +722,31 @@ private fun MessageComposer(
                 })
             )
 
-            val canSend = value.isNotBlank() && !isLoading
+            val micInteraction = remember { MutableInteractionSource() }
+            val micEnabled = !isLoading && !isTranscribing
+            Box(
+                modifier = Modifier
+                    .sarvamPressScale(micInteraction, micEnabled)
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isRecording) SarvamColors.Saffron else SarvamColors.PeriwinkleSoft
+                    )
+                    .clickable(
+                        interactionSource = micInteraction,
+                        indication = null,
+                        enabled = micEnabled,
+                        onClick = onMicClick
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                MicIcon(
+                    tint = if (isRecording) SarvamColors.PureWhite else SarvamColors.CobaltBlue,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            val canSend = value.isNotBlank() && !isLoading && !isRecording
             val sendInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
@@ -673,5 +772,47 @@ private fun MessageComposer(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MicIcon(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = 2.dp.toPx()
+
+        // Capsule body
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.34f, h * 0.12f),
+            size = Size(w * 0.32f, h * 0.46f),
+            cornerRadius = CornerRadius(w * 0.16f, w * 0.16f)
+        )
+        // U-arc cradle
+        drawArc(
+            color = tint,
+            startAngle = 0f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(w * 0.22f, h * 0.30f),
+            size = Size(w * 0.56f, h * 0.42f),
+            style = Stroke(width = stroke, cap = StrokeCap.Round)
+        )
+        // Stem + base
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.5f, h * 0.72f),
+            end = Offset(w * 0.5f, h * 0.88f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.33f, h * 0.88f),
+            end = Offset(w * 0.67f, h * 0.88f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
     }
 }

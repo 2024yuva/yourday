@@ -4,14 +4,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.yourday.audio.VoicePlayer
+import com.example.yourday.audio.VoiceRecorder
 import com.example.yourday.data.AgentMessageRequest
 import com.example.yourday.data.ApiService
 import com.example.yourday.data.AppPreferences
 import com.example.yourday.data.CalendarProposalItem
+import com.example.yourday.data.SttRequest
 import com.example.yourday.data.TaskCreateRequest
 import com.example.yourday.data.TaskItem
 import com.example.yourday.data.TaskUpdateRequest
 import com.example.yourday.data.TtsRequest
+import com.example.yourday.data.conciseVoiceGreeting
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +48,8 @@ private val DEFAULT_SKETCH_TASKS = listOf(
 data class ChatUiState(
     val userName: String = "",
     val languageCode: String = "en-IN",
+    val speakerId: String = "priya",
+    val isVoiceMuted: Boolean = false,
     val onboardingCompleted: Boolean = false,
     val messages: List<ChatMessage> = listOf(
         ChatMessage.Assistant(
@@ -55,6 +60,8 @@ data class ChatUiState(
     ),
     val draftInput: String = "",
     val isLoading: Boolean = false,
+    val isRecording: Boolean = false,
+    val isTranscribing: Boolean = false,
     val isSpeaking: Boolean = false,
     val speakingId: String? = null,
     val errorMessage: String? = null,
@@ -72,17 +79,23 @@ data class ChatUiState(
 class ChatViewModel(
     private val apiService: ApiService,
     private val prefs: AppPreferences,
-    private val voicePlayer: VoicePlayer
+    private val voicePlayer: VoicePlayer,
+    private val voiceRecorder: VoiceRecorder
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
         ChatUiState(
             userName = prefs.userName,
             languageCode = prefs.languageCode,
+            speakerId = prefs.speakerId,
+            isVoiceMuted = prefs.isVoiceMuted,
             onboardingCompleted = prefs.onboardingCompleted
         )
     )
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
+    private var hasGreetedThisSession = false
+    private val ttsCache = mutableMapOf<String, String>()
 
     init {
         refreshTasks()
@@ -107,6 +120,90 @@ class ChatViewModel(
         _uiState.update { it.copy(languageCode = languageCode) }
     }
 
+    fun updateSpeaker(speakerId: String) {
+        prefs.speakerId = speakerId
+        _uiState.update { it.copy(speakerId = speakerId) }
+    }
+
+    fun toggleVoiceMute() {
+        val nextMuted = !_uiState.value.isVoiceMuted
+        prefs.isVoiceMuted = nextMuted
+        if (nextMuted) {
+            stopSpeaking()
+        }
+        _uiState.update { it.copy(isVoiceMuted = nextMuted) }
+    }
+
+    fun maybeGreetOnLaunch() {
+        val state = _uiState.value
+        if (hasGreetedThisSession || !state.onboardingCompleted || state.isVoiceMuted) return
+        hasGreetedThisSession = true
+        val pendingCount = state.savedTasks.count { !it.completed }
+        val greeting = conciseVoiceGreeting(
+            languageCode = state.languageCode,
+            userName = state.userName,
+            pendingCount = pendingCount
+        )
+        speakText(text = greeting, languageCode = state.languageCode, speakingId = "launch_greeting")
+    }
+
+    fun startVoiceInput() {
+        if (_uiState.value.isRecording || _uiState.value.isTranscribing) return
+        stopSpeaking()
+        try {
+            voiceRecorder.startRecording()
+            _uiState.update { it.copy(isRecording = true, errorMessage = null) }
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(
+                    isRecording = false,
+                    errorMessage = e.localizedMessage ?: "Could not start microphone"
+                )
+            }
+        }
+    }
+
+    fun stopVoiceInputAndTranscribe(autoSend: Boolean = true) {
+        if (!_uiState.value.isRecording) return
+        val audioBase64 = voiceRecorder.stopAndReadBase64()
+        if (audioBase64.isNullOrBlank()) {
+            _uiState.update {
+                it.copy(isRecording = false, errorMessage = "No audio captured. Try speaking again.")
+            }
+            return
+        }
+
+        _uiState.update { it.copy(isRecording = false, isTranscribing = true) }
+        val lang = _uiState.value.languageCode
+        viewModelScope.launch {
+            try {
+                val res = apiService.transcribeAudio(
+                    SttRequest(audio_base64 = audioBase64, language_code = lang, audio_format = "wav")
+                )
+                val transcript = res.transcript.trim()
+                _uiState.update { it.copy(isTranscribing = false) }
+                if (transcript.isNotEmpty()) {
+                    if (autoSend) {
+                        sendMessage(transcript)
+                    } else {
+                        _uiState.update { it.copy(draftInput = transcript) }
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(errorMessage = "Could not hear speech clearly. Please try again.")
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isTranscribing = false,
+                        errorMessage = e.localizedMessage ?: "Voice transcription failed"
+                    )
+                }
+            }
+        }
+    }
+
     fun updateUserName(name: String) {
         val clean = name.trim().ifEmpty { return }
         prefs.userName = clean
@@ -127,12 +224,30 @@ class ChatViewModel(
             stopSpeaking()
             return
         }
+        val speaker = _uiState.value.speakerId
+        val cacheKey = "$languageCode|$speaker|$text"
+        val cachedAudio = ttsCache[cacheKey]
+        if (cachedAudio != null) {
+            _uiState.update { it.copy(isSpeaking = true, speakingId = speakingId, errorMessage = null) }
+            voicePlayer.playBase64Mp3(
+                base64Audio = cachedAudio,
+                onComplete = { _uiState.update { it.copy(isSpeaking = false, speakingId = null) } },
+                onError = { err -> _uiState.update { it.copy(isSpeaking = false, speakingId = null, errorMessage = err) } }
+            )
+            return
+        }
+
         _uiState.update { it.copy(isSpeaking = true, speakingId = speakingId, errorMessage = null) }
         viewModelScope.launch {
             try {
                 val res = apiService.synthesizeSpeech(
-                    TtsRequest(text = text, language_code = languageCode)
+                    TtsRequest(
+                        text = text,
+                        language_code = languageCode,
+                        speaker = speaker
+                    )
                 )
+                ttsCache[cacheKey] = res.audio_base64
                 voicePlayer.playBase64Mp3(
                     base64Audio = res.audio_base64,
                     onComplete = {
@@ -152,6 +267,22 @@ class ChatViewModel(
                         errorMessage = e.localizedMessage ?: "Could not generate Sarvam voice"
                     )
                 }
+            }
+        }
+    }
+
+    private fun prefetchTts(text: String, languageCode: String) {
+        if (text.isBlank() || _uiState.value.isVoiceMuted) return
+        val speaker = _uiState.value.speakerId
+        val cacheKey = "$languageCode|$speaker|$text"
+        if (ttsCache.containsKey(cacheKey)) return
+        viewModelScope.launch {
+            try {
+                val res = apiService.synthesizeSpeech(
+                    TtsRequest(text = text, language_code = languageCode, speaker = speaker)
+                )
+                ttsCache[cacheKey] = res.audio_base64
+            } catch (_: Exception) {
             }
         }
     }
@@ -233,6 +364,7 @@ class ChatViewModel(
                         savedTasks = mergedTasks
                     )
                 }
+                prefetchTts(response.reply, stateSnapshot.languageCode)
             } catch (e: Exception) {
                 val reason = e.localizedMessage?.takeIf { it.isNotBlank() }
                     ?: "Could not reach the Yourday backend."
@@ -367,17 +499,19 @@ class ChatViewModel(
 
     override fun onCleared() {
         voicePlayer.stop()
+        voiceRecorder.stopSilently()
         super.onCleared()
     }
 
     class Factory(
         private val apiService: ApiService,
         private val prefs: AppPreferences,
-        private val voicePlayer: VoicePlayer
+        private val voicePlayer: VoicePlayer,
+        private val voiceRecorder: VoiceRecorder
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return ChatViewModel(apiService, prefs, voicePlayer) as T
+            return ChatViewModel(apiService, prefs, voicePlayer, voiceRecorder) as T
         }
     }
 }
