@@ -70,6 +70,34 @@ At a high level, the Android app sends a user's request to the FastAPI backend. 
 └──────────────┘  └────────────────┘
 ```
 
+### Yourday app preview screenhots, demo video
+
+# Opening
+<img width="280" height="596" alt="image" src="https://github.com/user-attachments/assets/5f481f92-7985-4755-a34e-4c774c88e131" />
+
+# HomeScreen
+<img width="1080" height="2424" alt="image" src="https://github.com/user-attachments/assets/76ca5748-80a7-4f0e-b309-58b87c13d20e" />
+
+# Language Selection
+<img width="282" height="602" alt="image" src="https://github.com/user-attachments/assets/18dc24b3-d6fe-4b27-aa30-136779068e8d" />
+
+# Focus Mode
+<img width="289" height="600" alt="image" src="https://github.com/user-attachments/assets/7affe6e9-ffcb-4b25-9426-8a3d8938494f" />
+
+# AI Agent
+<img width="294" height="606" alt="image" src="https://github.com/user-attachments/assets/3bfeb38d-8dc6-4246-991c-b7204f4c700e" />
+<img width="295" height="606" alt="image" src="https://github.com/user-attachments/assets/61d97019-878a-486e-8943-2c56017fe830" />
+<img width="294" height="611" alt="image" src="https://github.com/user-attachments/assets/8250b84b-ddb6-4efd-8ba6-797c9d0f9078" />
+[approval pending]<img width="291" height="607" alt="image" src="https://github.com/user-attachments/assets/1bb78d72-6a67-4d9c-b184-c8ebe16426bd" />
+
+
+# Task section
+<img width="295" height="599" alt="image" src="https://github.com/user-attachments/assets/997830b8-b62c-4669-9b07-ffa5c3c1111f" />
+
+
+# Demo video
+[Watch the video](https://drive.google.com/file/d/1WkEWg0pWIU1XUjx2Bhoj4EJWA6mlqRnF/view?usp=sharing)
+
 ### Technology stack
 
 | Layer | Technology |
