@@ -135,7 +135,7 @@ The following steps describe the local development setup. Adjust environment var
 ### 1. Clone the repository
 
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
+git clone [Yourday](https://github.com/2024yuva/yourday)
 cd yourday
 ```
 
