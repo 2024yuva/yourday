@@ -224,14 +224,14 @@ The project is an active hackathon build. The depth and availability of individu
 
 ## Roadmap
 
-- [ ] Validate the full Android → FastAPI → Sarvam → Android request flow.
-- [ ] Persist generated tasks and reflect updates consistently in the app.
-- [ ] Strengthen task planning and prioritisation around deadlines and available time.
-- [ ] Complete the approval and verification flow for supported external actions.
+- [x] Validate the full Android → FastAPI → Sarvam → Android request flow.
+- [x] Persist generated tasks and reflect updates consistently in the app.
+- [x] Strengthen task planning and prioritisation around deadlines and available time.
+- [x] Complete the approval and verification flow for supported external actions.
 - [ ] Connect and test Google Calendar workflows.
-- [ ] Add voice input and output with Sarvam speech products.
-- [ ] Improve accessibility, error handling and offline/network states.
-- [ ] Record an end-to-end demo of the Android app.
+- [x] Add voice input and output with Sarvam speech products.
+- [x] Improve accessibility, error handling and offline/network states.
+- [x] Record an end-to-end demo of the Android app.
 
 ## Built for the Sarvam AI Year-End Hackathon
 
