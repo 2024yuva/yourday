@@ -3,318 +3,289 @@ package com.example.yourday
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModelProvider
+import com.example.yourday.audio.VoicePlayer
 import com.example.yourday.data.ApiService
-import com.example.yourday.data.TaskItem
+import com.example.yourday.data.AppPreferences
+import com.example.yourday.data.stringsForLanguage
+import com.example.yourday.ui.chat.ChatScreen
+import com.example.yourday.ui.chat.ChatViewModel
+import com.example.yourday.ui.onboarding.OnboardingScreen
+import com.example.yourday.ui.screens.CalendarScreen
+import com.example.yourday.ui.screens.FocusScreen
+import com.example.yourday.ui.screens.HomeDashboardScreen
+import com.example.yourday.ui.screens.ProgressScreen
+import com.example.yourday.ui.screens.SettingsScreen
+import com.example.yourday.ui.screens.TasksScreen
+import com.example.yourday.ui.theme.MatterMonoFont
+import com.example.yourday.ui.theme.SarvamColors
+import com.example.yourday.ui.theme.SeasonMixFont
 import com.example.yourday.ui.theme.YourdayTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val apiService = ApiService.create()
+    private lateinit var chatViewModel: ChatViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val prefs = AppPreferences(applicationContext)
+        val voicePlayer = VoicePlayer(applicationContext)
+        chatViewModel = ViewModelProvider(
+            this,
+            ChatViewModel.Factory(apiService, prefs, voicePlayer)
+        )[ChatViewModel::class.java]
+
         setContent {
             YourdayTheme {
-                MainScreen(apiService)
+                val uiState by chatViewModel.uiState.collectAsState()
+                if (!uiState.onboardingCompleted) {
+                    OnboardingScreen(chatViewModel)
+                } else {
+                    MainScreen(chatViewModel)
+                }
             }
         }
     }
 }
 
-sealed class Screen(val route: String, val title: String, val icon: ImageVector) {
-    object Home : Screen("home", "Home", Icons.Default.Home)
-    object Tasks : Screen("tasks", "Tasks", Icons.Default.CheckCircle)
-    object Focus : Screen("focus", "Focus", Icons.Default.PlayArrow)
-    object Calendar : Screen("calendar", "Calendar", Icons.Default.DateRange)
-    object Progress : Screen("progress", "Progress", Icons.Default.Info)
-    object Settings : Screen("settings", "Settings", Icons.Default.Settings)
+sealed class Screen(val route: String, val icon: ImageVector) {
+    object Home : Screen("home", Icons.Default.Home)
+    object Calendar : Screen("calendar", Icons.Default.DateRange)
+    object Tasks : Screen("tasks", Icons.Default.CheckCircle)
+    object Chat : Screen("chat", Icons.Default.Star)
+    object Focus : Screen("focus", Icons.Default.PlayArrow)
+    object Progress : Screen("progress", Icons.Default.Info)
+    object Settings : Screen("settings", Icons.Default.Settings)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(apiService: ApiService) {
+fun MainScreen(chatViewModel: ChatViewModel) {
+    val uiState by chatViewModel.uiState.collectAsState()
+    val strings = stringsForLanguage(uiState.languageCode)
     var selectedScreen by remember { mutableStateOf<Screen>(Screen.Home) }
-    val screens = listOf(
-        Screen.Home,
-        Screen.Tasks,
-        Screen.Focus,
-        Screen.Calendar,
-        Screen.Progress,
-        Screen.Settings
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+
+    val drawerItems = listOf(
+        Screen.Home to strings.homeTab,
+        Screen.Calendar to strings.calendarTab,
+        Screen.Tasks to strings.tasksTab,
+        Screen.Focus to strings.focusTab,
+        Screen.Progress to strings.progressTab,
+        Screen.Settings to strings.settingsTab
     )
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Yourday", fontWeight = FontWeight.Bold) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            )
-        },
-        bottomBar = {
-            NavigationBar {
-                screens.forEach { screen ->
-                    NavigationBarItem(
-                        icon = { Icon(screen.icon, contentDescription = screen.title) },
-                        label = { Text(screen.title, fontSize = 10.sp) },
+    val bottomItems = listOf(
+        Screen.Home to strings.homeTab,
+        Screen.Tasks to strings.tasksTab,
+        Screen.Chat to strings.chatTab,
+        Screen.Focus to strings.focusTab,
+        Screen.Settings to strings.settingsTab
+    )
+
+    val userInitial = uiState.userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "Y"
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = SarvamColors.PureWhite,
+                modifier = Modifier.width(260.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "yourday",
+                        fontFamily = SeasonMixFont,
+                        fontSize = 26.sp,
+                        color = SarvamColors.SarvamInk
+                    )
+                    Text(
+                        text = "SARVAM AI · ${uiState.languageCode}",
+                        fontFamily = MatterMonoFont,
+                        fontSize = 10.sp,
+                        color = SarvamColors.CobaltBlue
+                    )
+                }
+                Divider(color = SarvamColors.BorderHairline)
+                Spacer(modifier = Modifier.height(8.dp))
+                drawerItems.forEach { (screen, label) ->
+                    NavigationDrawerItem(
+                        icon = { Icon(screen.icon, contentDescription = label) },
+                        label = { Text(label) },
                         selected = selectedScreen == screen,
-                        onClick = { selectedScreen = screen }
+                        onClick = {
+                            selectedScreen = screen
+                            scope.launch { drawerState.close() }
+                        },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = SarvamColors.PeriwinkleSoft,
+                            selectedIconColor = SarvamColors.CobaltBlue,
+                            selectedTextColor = SarvamColors.SarvamInk,
+                            unselectedIconColor = SarvamColors.MutedText,
+                            unselectedTextColor = SarvamColors.Charcoal
+                        ),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                     )
                 }
             }
         }
-    ) { innerPadding ->
-        Box(modifier = Modifier.padding(innerPadding)) {
-            when (selectedScreen) {
-                Screen.Home -> HomeScreen(apiService)
-                Screen.Tasks -> TasksScreen()
-                Screen.Focus -> FocusScreen()
-                Screen.Calendar -> CalendarScreen()
-                Screen.Progress -> ProgressScreen()
-                Screen.Settings -> SettingsScreen()
-            }
-        }
-    }
-}
-
-@Composable
-fun HomeScreen(apiService: ApiService) {
-    val scope = rememberCoroutineScope()
-    var userInput by remember { mutableStateOf("") }
-    var aiReply by remember { mutableStateOf("Welcome to Yourday! How can I help you overcome procrastination today?") }
-    var tasksList by remember { mutableStateOf<List<TaskItem>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("Yourday AI Companion", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(aiReply, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-
-        OutlinedTextField(
-            value = userInput,
-            onValueChange = { userInput = it },
-            label = { Text("What is on your mind or looming deadline?") },
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Button(
-            onClick = {
-                if (userInput.isNotBlank()) {
-                    loading = true
-                    scope.launch {
-                        try {
-                            val response = apiService.sendMessage(com.example.yourday.data.AgentMessageRequest(message = userInput))
-                            aiReply = response.reply
-                            tasksList = response.tasks
-                        } catch (e: Exception) {
-                            aiReply = "Error connecting to backend/Sarvam: ${e.localizedMessage}"
-                        } finally {
-                            loading = false
-                        }
-                    }
+        Scaffold(
+            containerColor = SarvamColors.PureWhite,
+            topBar = {
+                Column(modifier = Modifier.background(SarvamColors.PureWhite)) {
+                    TopAppBar(
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(
+                                    imageVector = Icons.Default.Menu,
+                                    contentDescription = "Menu",
+                                    tint = SarvamColors.SarvamInk
+                                )
+                            }
+                        },
+                        title = {
+                            Text(
+                                text = "yourday",
+                                fontFamily = SeasonMixFont,
+                                fontSize = 23.sp,
+                                color = SarvamColors.SarvamInk
+                            )
+                        },
+                        actions = {
+                            IconButton(onClick = { selectedScreen = Screen.Calendar }) {
+                                Icon(
+                                    imageVector = Icons.Default.Notifications,
+                                    contentDescription = "Schedule",
+                                    tint = SarvamColors.SarvamInk
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = SarvamColors.PeriwinkleSoft,
+                                border = BorderStroke(1.dp, SarvamColors.Periwinkle),
+                                modifier = Modifier
+                                    .padding(end = 12.dp)
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .clickable { selectedScreen = Screen.Settings }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = userInitial,
+                                        fontFamily = SeasonMixFont,
+                                        fontWeight = FontWeight.Medium,
+                                        color = SarvamColors.SarvamInk
+                                    )
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = SarvamColors.PureWhite,
+                            titleContentColor = SarvamColors.SarvamInk
+                        )
+                    )
+                    Divider(color = SarvamColors.BorderHairline, thickness = 1.dp)
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !loading
-        ) {
-            if (loading) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary)
-            } else {
-                Text("Ask Yourday Agent")
-            }
-        }
-
-        if (tasksList.isNotEmpty()) {
-            Text("Suggested Next Steps:", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(tasksList) { task ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+            bottomBar = {
+                // Floating pill navigation bar matching the bottom of the user's sketch
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SarvamColors.PureWhite)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = SarvamColors.SoftSurface,
+                        border = BorderStroke(1.dp, SarvamColors.BorderHairline),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceAround,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(task.title, style = MaterialTheme.typography.bodyMedium)
-                            Badge { Text("${task.estimated_minutes}m") }
+                            bottomItems.forEach { (screen, label) ->
+                                val selected = selectedScreen == screen
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            if (selected) SarvamColors.SarvamInk
+                                            else SarvamColors.SoftSurface
+                                        )
+                                        .clickable { selectedScreen = screen }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = screen.icon,
+                                        contentDescription = label,
+                                        tint = if (selected) SarvamColors.PureWhite else SarvamColors.MutedText,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun TasksScreen() {
-    val tasks = remember {
-        mutableStateListOf(
-            TaskItem("Review project requirements", 10),
-            TaskItem("Prepare implementation outline", 15),
-            TaskItem("Complete first implementation step", 25)
-        )
-    }
-    var newTaskTitle by remember { mutableStateOf("") }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text("Your Tasks", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = newTaskTitle,
-                onValueChange = { newTaskTitle = it },
-                label = { Text("New task title") },
-                modifier = Modifier.weight(1f)
-            )
-            Button(
-                onClick = {
-                    if (newTaskTitle.isNotBlank()) {
-                        tasks.add(TaskItem(newTaskTitle, 15))
-                        newTaskTitle = ""
-                    }
-                },
-                modifier = Modifier.align(Alignment.CenterVertically)
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .background(SarvamColors.PureWhite)
             ) {
-                Text("Add")
-            }
-        }
-
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(tasks) { task ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(task.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Estimated: ${task.estimated_minutes} mins", style = MaterialTheme.typography.bodySmall)
-                        }
-                        IconButton(onClick = { tasks.remove(task) }) {
-                            Icon(Icons.Default.Check, contentDescription = "Complete")
-                        }
-                    }
+                when (selectedScreen) {
+                    Screen.Home -> HomeDashboardScreen(
+                        chatViewModel = chatViewModel,
+                        onOpenChat = { selectedScreen = Screen.Chat },
+                        onOpenCalendar = { selectedScreen = Screen.Calendar },
+                        onOpenFocus = { selectedScreen = Screen.Focus }
+                    )
+                    Screen.Chat -> ChatScreen(chatViewModel)
+                    Screen.Tasks -> TasksScreen(chatViewModel)
+                    Screen.Focus -> FocusScreen()
+                    Screen.Calendar -> CalendarScreen()
+                    Screen.Progress -> ProgressScreen(chatViewModel)
+                    Screen.Settings -> SettingsScreen(chatViewModel)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun FocusScreen() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text("5-Minute Starter", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(16.dp))
-        Text("05:00", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Spacer(modifier = Modifier.height(24.dp))
-        Button(onClick = { /* Start timer */ }) {
-            Icon(Icons.Default.PlayArrow, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Start Focus Timer")
-        }
-    }
-}
-
-@Composable
-fun CalendarScreen() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text("Calendar Schedule", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("Today - December 25", fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("10:00 AM - Review project requirements (10m)")
-                Text("11:00 AM - Implementation sprint (25m)")
-                Text("03:00 PM - Team sync (Pending Approval)")
-            }
-        }
-    }
-}
-
-@Composable
-fun ProgressScreen() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text("Weekly Progress", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("Tasks Completed: 12", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Focus Time: 3.5 hours", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Streak: 4 Days 🔥", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            }
-        }
-    }
-}
-
-@Composable
-fun SettingsScreen() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text("Settings & Integrations", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("Account: developer@yourday.app", fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Sarvam AI Model: sarvam-105b (Connected)")
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Supabase Database: Synced")
             }
         }
     }

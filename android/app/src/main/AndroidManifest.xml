@@ -6,9 +6,9 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/ic_yourday_launcher"
         android:label="Yourday"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="@drawable/ic_yourday_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.Yourday"
         android:usesCleartextTraffic="true">
